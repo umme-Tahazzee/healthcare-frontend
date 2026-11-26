@@ -1,11 +1,9 @@
 "use client"
 
-import type { ComponentProps } from "react"
+import { useRef, type ComponentProps } from "react"
 import Image from "next/image"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
 import { useForm, type AnyFieldApi } from "@tanstack/react-form"
-
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -24,9 +22,11 @@ import GoogleLoginComponents from "@/components/modules/google-login/GoogleLogin
 import loginImage from "@/app/assests/img/authentication/doctor.jpg"
 import { useRegister } from "@/hooks"
 import { getErrorMessage } from "@/lib/error"
-import { DoctorApplyZodSchema, isAcceptedFileSize, isAcceptedFileType, MAX_FILE_SIZE } from "@/validation/doctor.validation"
-import { X } from "lucide-react"
+import { DoctorApplyZodSchema, isAcceptedFileSize } from "@/validation/doctor.validation"
+import { FileUp } from "lucide-react"
 
+
+const MAX_FILE_SIZE = 5 * 1024 * 1024 // 5MB
 
 /* -------------------------------------------------------------------------- */
 /*                                Default values                              */
@@ -43,8 +43,8 @@ const DEFAULT_VALUES = {
     licenseNumber: "",
     consultationFee: "",
     bio: "",
-    resume: [] as File[],
-    additionalFile: [] as File[],
+    resume: null as File | null,
+    additionalFile: [] as File[] | null,
 }
 
 /* -------------------------------------------------------------------------- */
@@ -121,50 +121,11 @@ function FormTextarea({ field, label, description, ...props }: FormTextareaProps
     )
 }
 
-type FormFileInputProps = BaseFieldProps & {
-    multiple?: boolean
-    accept?: string
-}
-
-function FormFileInput({ field, label, description, accept }: FormFileInputProps) {
-    const { isTouched, isValid } = field.state.meta
-    const file = field.state.value as File | null
-
-    return (
-        <Field>
-            <FieldLabel htmlFor={field.name}>{label}</FieldLabel>
-            <Input
-                id={field.name}
-                name={field.name}
-                type="file"
-                accept={accept}
-                onBlur={field.handleBlur}
-                onChange={(e) => {
-                    field.handleChange(e.target.files?.[0] ?? null)
-                }}
-                aria-invalid={isTouched && !isValid}
-            />
-            <span className="text-sm text-muted-foreground">
-                {file ? 
-                <div className="inline-flex">
-                <span>{file.name}
-                  <button onClick={()=> field.handleChange(null)}><X/></button>    
-                 </span>
-                </div> 
-                
-                : "PDF, DOC, DOCX, PNG, JPG (max 5MB)"
-                }
-            </span>
-            <FieldError field={field} />
-            {description && <FieldDescription>{description}</FieldDescription>}
-        </Field>
-    )
-}
-
 function FormSection({ title, children }: { title: string; children: React.ReactNode }) {
     return (
         <section className="flex flex-col gap-4">
-            <h2 className="border-b pb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+            <h2 className="border-b pb-2 text-sm font-semibold uppercase
+             tracking-wide text-muted-foreground">
                 {title}
             </h2>
             {children}
@@ -179,31 +140,16 @@ const TWO_COL = "grid grid-cols-1 gap-4 sm:grid-cols-2"
 /* -------------------------------------------------------------------------- */
 
 export function DoctorApplyForm({ className, ...props }: ComponentProps<"div">) {
-    const router = useRouter()
     const { mutateAsync: registerUser, isPending } = useRegister()
+    const resumeInputRef = useRef<HTMLInputElement>(null)
+    const additionalInputRef = useRef<HTMLInputElement>(null)
 
     const form = useForm({
         defaultValues: DEFAULT_VALUES,
 
         onSubmit: async ({ value }) => {
-            console.log(value);
+            console.log({ value });
 
-            const { confirmPassword: _confirmPassword, ...payload } =
-                DoctorApplyZodSchema.parse(value)
-
-            try {
-                await registerUser(payload)
-
-                toast.add({ type: "success", title: "Account created" })
-                console.log("");
-
-            } catch (error) {
-                toast.add({
-                    type: "error",
-                    title: "Signup failed",
-                    description: getErrorMessage(error),
-                })
-            }
         },
     })
 
@@ -270,7 +216,6 @@ export function DoctorApplyForm({ className, ...props }: ComponentProps<"div">) 
                                         </form.Field>
 
                                         <form.Field name="confirmPassword">
-
                                             {(field) => (
                                                 <FormInput
                                                     field={field}
@@ -357,8 +302,7 @@ export function DoctorApplyForm({ className, ...props }: ComponentProps<"div">) 
                                             field={field}
                                             label="Bio"
                                             rows={4}
-                                            placeholder="Tell patients a little about yourself and
-                                             your practice..."
+                                            placeholder="Tell patients a little about yourself and your practice..."
                                         />
                                     )}
                                 </form.Field>
@@ -366,19 +310,59 @@ export function DoctorApplyForm({ className, ...props }: ComponentProps<"div">) 
 
                             {/* ------------------------ Documents ------------------------ */}
                             <FormSection title="Documents">
-                                <div className="flex flex-col gap-2">
-                                    <div className={TWO_COL}>
-                                        <form.Field name="resume">
-                                            {(field) => <FormFileInput field={field} label="Resume" accept=".pdf,.doc,.docx" />}
-                                        </form.Field>
+                                {/* ---------------- Resume (single file) ---------------- */}
+                                <form.Field name="resume">
+                                    {(field) => {
+                                        const isValid = field.state.meta.isTouched && !field.state.meta.isTouched
+                                        return (
+                                            <Field data-invalid={isValid}>
+                                                <FieldLabel >Resume</FieldLabel>
+                                                <div>
+                                                    <Button
+                                                        variant="outline"
+                                                        render={
+                                                            <label htmlFor="resume-field"
+                                                            ></label>
+                                                        }
+                                                        nativeButton={false}
+                                                    >
+                                                        <FileUp size="2" />
+                                                        Upload resume
+                                                    </Button>
 
+                                                    <input
+                                                        id="resume-field"
+                                                        type="file"
+                                                        className="sr-only"
+                                                        name={field.name}
+                                                        onChange={(e) => {
+                                                            const selected = e.target.files?.[0] ?? null
 
-                                        <form.Field name="additionalFile">
-                                            {(field) => <FormFileInput field={field} label="Additional file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" />}
-                                        </form.Field>
-                                    </div>
+                                                           if(!selected){
+                                                               field.handleChange(null)
+                                                                field.handleBlur()
+                                                                e.target.value = ""
+                                                                return
 
-                                </div>
+                                                           }
+                                                           
+                                                            if (selected && !isAcceptedFileSize(selected.size)) {
+                                                                field.handleChange(null)
+                                                                field.handleBlur()
+                                                                e.target.value = ""
+                                                                return
+                                                            }
+                                                            field.handleChange(selected)
+                                                            e.target.value = ""
+
+                                                        }}
+
+                                                    />
+                                                </div>
+                                            </Field>
+                                        )
+                                    }}
+                                </form.Field>
                             </FormSection>
 
                             <Field>
@@ -389,8 +373,6 @@ export function DoctorApplyForm({ className, ...props }: ComponentProps<"div">) 
                                             disabled={!canSubmit || isPending}
                                             className="h-12 w-full rounded-xl text-base font-semibold transition-all hover:-translate-y-0.5 active:translate-y-0"
                                         >
-
-
                                             {isPending ? (
                                                 <>
                                                     <Spinner className="mr-2 size-4" />
