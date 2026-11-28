@@ -1,421 +1,607 @@
-"use client"
+"use client";
 
-import { useRef, type ComponentProps } from "react"
-import Image from "next/image"
-import Link from "next/link"
-import { useForm, type AnyFieldApi } from "@tanstack/react-form"
-import { cn } from "@/lib/utils"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
+import { useForm } from "@tanstack/react-form";
 import {
-    Field,
-    FieldDescription,
-    FieldGroup,
-    FieldLabel,
-    FieldSeparator,
-} from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
-import { Textarea } from "@/components/ui/textarea"
-import { Spinner } from "@/components/ui/spinner"
-import { toast } from "@/components/ui/toast"
-import GoogleLoginComponents from "@/components/modules/google-login/GoogleLoginComponents"
-import loginImage from "@/app/assests/img/authentication/doctor.jpg"
-import { useRegister } from "@/hooks"
-import { getErrorMessage } from "@/lib/error"
-import { DoctorApplyZodSchema, isAcceptedFileSize } from "@/validation/doctor.validation"
-import { FileUp } from "lucide-react"
+  BadgeCheck,
+  Banknote,
+  BriefcaseMedical,
+  FileText,
+  FileUp,
+  GraduationCap,
+  Mail,
+  MapPin,
+  Phone,
+  Plus,
+  Stethoscope,
+  User,
+  X,
+} from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import {Field,FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { doctorApplicationSchema, MAX_ADDITIONAL_FILES, MAX_FILE_SIZE } from "@/validation/doctor.validation";
+import { DoctorApplicationData } from "@/types";
+import { formatFileSize } from "@/utils/Primitives";
+import { useApplyAsDoctor } from "@/hooks";
 
 
-const MAX_FILE_SIZE = 5 * 1024 * 1024 // 5MB
+export default function DoctorApplyForm() {
+  const router = useRouter();
+  const {mutate:apply, isPending: applyPending} = useApplyAsDoctor()
 
-/* -------------------------------------------------------------------------- */
-/*                                Default values                              */
-/* -------------------------------------------------------------------------- */
+  const form = useForm({
+   
+    defaultValues: {
+      name: "",
+      email: "",
+      phone: "",
+      address: "",
+      specialization: "",
+      licenseNumber: "",
+      qualifications: "",
+      experienceYears: "",
+      consultationFee: "",
+      bio: "",
+      resume: null as File | null,
+      additionalFiles: [] as File[],
+    },
 
-const DEFAULT_VALUES = {
-    name: "",
-    email: "",
-    password: "",
-    confirmPassword: "",
-    specialization: "",
-    qualifications: "",
-    experienceYear: "",
-    licenseNumber: "",
-    consultationFee: "",
-    bio: "",
-    resume: null as File | null,
-    additionalFile: [] as File[] | null,
-}
+    validators: {
+      onSubmit: doctorApplicationSchema,
+    },
 
-/* -------------------------------------------------------------------------- */
-/*                              Reusable components                           */
-/* -------------------------------------------------------------------------- */
-
-function FieldError({ field }: { field: AnyFieldApi }) {
-    const { isTouched, isValid, errors } = field.state.meta
-    if (!isTouched || isValid) return null
-
-    const first = errors[0]
-    const message =
-        typeof first === "string" ? first : (first as { message?: string })?.message
-    if (!message) return null
-
-    return (
-        <p role="alert" className="text-sm text-destructive">
-            {message}
-        </p>
-    )
-}
-
-type BaseFieldProps = {
-    field: AnyFieldApi
-    label: string
-    description?: string
-}
-
-type FormInputProps = BaseFieldProps &
-    Omit<ComponentProps<typeof Input>, "id" | "name" | "value" | "onBlur" | "onChange">
-
-function FormInput({ field, label, description, ...inputProps }: FormInputProps) {
-    const { isTouched, isValid } = field.state.meta
-
-    return (
-        <Field>
-            <FieldLabel htmlFor={field.name}>{label}</FieldLabel>
-            <Input
-                {...inputProps}
-                id={field.name}
-                name={field.name}
-                value={field.state.value}
-                onBlur={field.handleBlur}
-                onChange={(e) => field.handleChange(e.target.value)}
-                aria-invalid={isTouched && !isValid}
-            />
-            <FieldError field={field} />
-            {description && <FieldDescription>{description}</FieldDescription>}
-        </Field>
-    )
-}
-
-type FormTextareaProps = BaseFieldProps &
-    Omit<ComponentProps<typeof Textarea>, "id" | "name" | "value" | "onBlur" | "onChange">
-
-function FormTextarea({ field, label, description, ...props }: FormTextareaProps) {
-    const { isTouched, isValid } = field.state.meta
-
-    return (
-        <Field>
-            <FieldLabel htmlFor={field.name}>{label}</FieldLabel>
-            <Textarea
-                {...props}
-                id={field.name}
-                name={field.name}
-                value={field.state.value}
-                onBlur={field.handleBlur}
-                onChange={(e) => field.handleChange(e.target.value)}
-                aria-invalid={isTouched && !isValid}
-            />
-            <FieldError field={field} />
-            {description && <FieldDescription>{description}</FieldDescription>}
-        </Field>
-    )
-}
-
-function FormSection({ title, children }: { title: string; children: React.ReactNode }) {
-    return (
-        <section className="flex flex-col gap-4">
-            <h2 className="border-b pb-2 text-sm font-semibold uppercase
-             tracking-wide text-muted-foreground">
-                {title}
-            </h2>
-            {children}
-        </section>
-    )
-}
-
-const TWO_COL = "grid grid-cols-1 gap-4 sm:grid-cols-2"
-
-/* -------------------------------------------------------------------------- */
-/*                               Doctor apply form                            */
-/* -------------------------------------------------------------------------- */
-
-export function DoctorApplyForm({ className, ...props }: ComponentProps<"div">) {
-    const { mutateAsync: registerUser, isPending } = useRegister()
-    const resumeInputRef = useRef<HTMLInputElement>(null)
-    const additionalInputRef = useRef<HTMLInputElement>(null)
-
-    const form = useForm({
-        defaultValues: DEFAULT_VALUES,
-
-        onSubmit: async ({ value }) => {
-            console.log({ value });
-
+    onSubmit: async ({ value }) => {
+      const doctorData: DoctorApplicationData = {
+        user: {
+          name: value.name.trim(),
+          email: value.email.trim(),
         },
-    })
+        doctor: {
+          specialization: value.specialization.trim(),
+          licenseNumber: value.licenseNumber.trim(),
+          qualifications: value.qualifications.trim(),
+          experienceYears: Number(value.experienceYears),
+          contactNumber: value.phone.trim(),
+          address: value.address.trim(),
+          consultationFee: value.consultationFee.trim()
+            ? Number(value.consultationFee)
+            : undefined,
+          bio: value.bio.trim(),
+        },
+      };
+     
+      apply({
+          data: doctorData,
+          resume : value.resume as File,
+          additionalFiles: value.additionalFiles
+      },
+      {
+         onSuccess: (res) =>{
+          console.log(res);
+          
+         }
+      }
+    
+    
+    )},
+  });
 
-    return (
-        <div className={cn("flex flex-col gap-6", className)} {...props}>
-            <Card className="overflow-hidden p-0">
-                <CardContent className="grid p-0 md:grid-cols-2">
-                    <form
-                        className="p-6 md:p-8"
-                        noValidate
-                        onSubmit={(e) => {
-                            e.preventDefault()
-                            e.stopPropagation()
-                            form.handleSubmit()
-                        }}
-                    >
-                        <FieldGroup className="gap-8">
-                            <header className="flex flex-col items-center gap-2 text-center">
-                                <h1 className="text-2xl font-bold">Apply as a doctor</h1>
-                                <p className="text-sm text-balance text-muted-foreground">
-                                    Fill in your details and documents. We&apos;ll review your
-                                    application shortly.
-                                </p>
-                            </header>
+  return (
+    <div className="flex flex-col gap-6 ">
+      <div className="flex flex-col gap-2 text-center">
+        <h1 className="text-2xl font-bold tracking-tight">
+          Apply to join PH Healthcare
+        </h1>
+      </div>
 
-                            {/* ------------------------- Account ------------------------- */}
-                            <FormSection title="Account">
-                                <form.Field name="name">
-                                    {(field) => (
-                                        <FormInput
-                                            field={field}
-                                            label="Full name"
-                                            type="text"
-                                            placeholder="Dr. John Doe"
-                                            autoComplete="name"
-                                        />
-                                    )}
-                                </form.Field>
-
-                                <form.Field name="email">
-                                    {(field) => (
-                                        <FormInput
-                                            field={field}
-                                            label="Email"
-                                            type="email"
-                                            placeholder="m@example.com"
-                                            autoComplete="email"
-                                            description="We'll use this to contact you. We will not share your email with anyone else."
-                                        />
-                                    )}
-                                </form.Field>
-
-                                <div className="flex flex-col gap-2">
-                                    <div className={TWO_COL}>
-                                        <form.Field name="password">
-                                            {(field) => (
-                                                <FormInput
-                                                    field={field}
-                                                    label="Password"
-                                                    type="password"
-                                                    autoComplete="new-password"
-                                                />
-                                            )}
-                                        </form.Field>
-
-                                        <form.Field name="confirmPassword">
-                                            {(field) => (
-                                                <FormInput
-                                                    field={field}
-                                                    label="Confirm password"
-                                                    type="password"
-                                                    autoComplete="new-password"
-                                                />
-                                            )}
-                                        </form.Field>
-                                    </div>
-                                    <FieldDescription>
-                                        At least 8 characters, with one uppercase letter, one
-                                        lowercase letter, and one number.
-                                    </FieldDescription>
-                                </div>
-                            </FormSection>
-
-                            {/* --------------------- Professional info -------------------- */}
-                            <FormSection title="Professional details">
-                                <div className={TWO_COL}>
-                                    <form.Field name="specialization">
-                                        {(field) => (
-                                            <FormInput
-                                                field={field}
-                                                label="Specialization"
-                                                type="text"
-                                                placeholder="Cardiology"
-                                            />
-                                        )}
-                                    </form.Field>
-
-                                    <form.Field name="qualifications">
-                                        {(field) => (
-                                            <FormInput
-                                                field={field}
-                                                label="Qualifications"
-                                                type="text"
-                                                placeholder="MBBS, FCPS"
-                                            />
-                                        )}
-                                    </form.Field>
-
-                                    <form.Field name="experienceYear">
-                                        {(field) => (
-                                            <FormInput
-                                                field={field}
-                                                label="Experience (years)"
-                                                type="number"
-                                                min={0}
-                                                inputMode="numeric"
-                                                placeholder="5"
-                                            />
-                                        )}
-                                    </form.Field>
-
-                                    <form.Field name="licenseNumber">
-                                        {(field) => (
-                                            <FormInput
-                                                field={field}
-                                                label="License number"
-                                                type="text"
-                                                placeholder="BMDC-12345"
-                                            />
-                                        )}
-                                    </form.Field>
-                                </div>
-
-                                <form.Field name="consultationFee">
-                                    {(field) => (
-                                        <FormInput
-                                            field={field}
-                                            label="Consultation fee"
-                                            type="number"
-                                            min={0}
-                                            inputMode="decimal"
-                                            placeholder="500"
-                                        />
-                                    )}
-                                </form.Field>
-
-                                <form.Field name="bio">
-                                    {(field) => (
-                                        <FormTextarea
-                                            field={field}
-                                            label="Bio"
-                                            rows={4}
-                                            placeholder="Tell patients a little about yourself and your practice..."
-                                        />
-                                    )}
-                                </form.Field>
-                            </FormSection>
-
-                            {/* ------------------------ Documents ------------------------ */}
-                            <FormSection title="Documents">
-                                {/* ---------------- Resume (single file) ---------------- */}
-                                <form.Field name="resume">
-                                    {(field) => {
-                                        const isValid = field.state.meta.isTouched && !field.state.meta.isTouched
-                                        return (
-                                            <Field data-invalid={isValid}>
-                                                <FieldLabel >Resume</FieldLabel>
-                                                <div>
-                                                    <Button
-                                                        variant="outline"
-                                                        render={
-                                                            <label htmlFor="resume-field"
-                                                            ></label>
-                                                        }
-                                                        nativeButton={false}
-                                                    >
-                                                        <FileUp size="2" />
-                                                        Upload resume
-                                                    </Button>
-
-                                                    <input
-                                                        id="resume-field"
-                                                        type="file"
-                                                        className="sr-only"
-                                                        name={field.name}
-                                                        onChange={(e) => {
-                                                            const selected = e.target.files?.[0] ?? null
-
-                                                           if(!selected){
-                                                               field.handleChange(null)
-                                                                field.handleBlur()
-                                                                e.target.value = ""
-                                                                return
-
-                                                           }
-                                                           
-                                                            if (selected && !isAcceptedFileSize(selected.size)) {
-                                                                field.handleChange(null)
-                                                                field.handleBlur()
-                                                                e.target.value = ""
-                                                                return
-                                                            }
-                                                            field.handleChange(selected)
-                                                            e.target.value = ""
-
-                                                        }}
-
-                                                    />
-                                                </div>
-                                            </Field>
-                                        )
-                                    }}
-                                </form.Field>
-                            </FormSection>
-
-                            <Field>
-                                <form.Subscribe selector={(s) => s.canSubmit}>
-                                    {(canSubmit) => (
-                                        <Button
-                                            type="submit"
-                                            disabled={!canSubmit || isPending}
-                                            className="h-12 w-full rounded-xl text-base font-semibold transition-all hover:-translate-y-0.5 active:translate-y-0"
-                                        >
-                                            {isPending ? (
-                                                <>
-                                                    <Spinner className="mr-2 size-4" />
-                                                    Submitting...
-                                                </>
-                                            ) : (
-                                                "Submit application"
-                                            )}
-                                        </Button>
-                                    )}
-                                </form.Subscribe>
-                            </Field>
-
-                            <FieldSeparator className="*:data-[slot=field-separator-content]:bg-card">
-                                Or continue with
-                            </FieldSeparator>
-
-                            <GoogleLoginComponents />
-
-                            <FieldDescription className="text-center">
-                                Already have an account? <Link href="/login">Sign in</Link>
-                            </FieldDescription>
-                        </FieldGroup>
-                    </form>
-
-                    <div className="relative hidden bg-muted md:block">
-                        <Image
-                            src={loginImage}
-                            alt="Doctor illustration"
-                            fill
-                            priority
-                            sizes="(min-width: 768px) 50vw, 0px"
-                            className="object-cover dark:brightness-[0.3] dark:grayscale"
-                        />
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          form.handleSubmit();
+        }}
+        noValidate
+      >
+        <FieldGroup>
+          <div className="grid gap-5 sm:grid-cols-2">
+            <form.Field name="name">
+              {(field) => {
+                const isInvalid =
+                  field.state.meta.isTouched && !field.state.meta.isValid;
+                return (
+                  <Field data-invalid={isInvalid}>
+                    <FieldLabel htmlFor={field.name}>Full name</FieldLabel>
+                    <div className="relative">
+                      <User className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                      <Input
+                        id={field.name}
+                        name={field.name}
+                        type="text"
+                        placeholder="Dr. John Doe"
+                        value={field.state.value}
+                        onBlur={field.handleBlur}
+                        onChange={(e) => field.handleChange(e.target.value)}
+                        aria-invalid={isInvalid}
+                        className="pl-9"
+                        autoComplete="name"
+                      />
                     </div>
-                </CardContent>
-            </Card>
+                    {isInvalid && (
+                      <FieldError errors={field.state.meta.errors} />
+                    )}
+                  </Field>
+                );
+              }}
+            </form.Field>
 
-            <FieldDescription className="px-6 text-center">
-                By clicking continue, you agree to our{" "}
-                <Link href="/terms">Terms of Service</Link> and{" "}
-                <Link href="/privacy">Privacy Policy</Link>.
-            </FieldDescription>
+            <form.Field name="email">
+              {(field) => {
+                const isInvalid =
+                  field.state.meta.isTouched && !field.state.meta.isValid;
+                return (
+                  <Field data-invalid={isInvalid}>
+                    <FieldLabel htmlFor={field.name}>Email address</FieldLabel>
+                    <div className="relative">
+                      <Mail className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                      <Input
+                        id={field.name}
+                        name={field.name}
+                        type="email"
+                        placeholder="doctor@example.com"
+                        value={field.state.value}
+                        onBlur={field.handleBlur}
+                        onChange={(e) => field.handleChange(e.target.value)}
+                        aria-invalid={isInvalid}
+                        className="pl-9"
+                        autoComplete="email"
+                      />
+                    </div>
+                    {isInvalid && (
+                      <FieldError errors={field.state.meta.errors} />
+                    )}
+                  </Field>
+                );
+              }}
+            </form.Field>
+
+            <form.Field name="phone">
+              {(field) => {
+                const isInvalid =
+                  field.state.meta.isTouched && !field.state.meta.isValid;
+                return (
+                  <Field data-invalid={isInvalid}>
+                    <FieldLabel htmlFor={field.name}>Contact number</FieldLabel>
+                    <div className="relative">
+                      <Phone className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                      <Input
+                        id={field.name}
+                        name={field.name}
+                        type="tel"
+                        placeholder="+880 1712 345678"
+                        value={field.state.value}
+                        onBlur={field.handleBlur}
+                        onChange={(e) => field.handleChange(e.target.value)}
+                        aria-invalid={isInvalid}
+                        className="pl-9"
+                        autoComplete="tel"
+                      />
+                    </div>
+                    {isInvalid && (
+                      <FieldError errors={field.state.meta.errors} />
+                    )}
+                  </Field>
+                );
+              }}
+            </form.Field>
+
+            <form.Field name="address">
+              {(field) => {
+                const isInvalid =
+                  field.state.meta.isTouched && !field.state.meta.isValid;
+                return (
+                  <Field data-invalid={isInvalid}>
+                    <FieldLabel htmlFor={field.name}>
+                      Practice address{" "}
+                      <span className="font-normal text-muted-foreground">
+                        (optional)
+                      </span>
+                    </FieldLabel>
+                    <div className="relative">
+                      <MapPin className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                      <Input
+                        id={field.name}
+                        name={field.name}
+                        type="text"
+                        placeholder="Chamber or hospital address"
+                        value={field.state.value}
+                        onBlur={field.handleBlur}
+                        onChange={(e) => field.handleChange(e.target.value)}
+                        aria-invalid={isInvalid}
+                        className="pl-9"
+                        autoComplete="street-address"
+                      />
+                    </div>
+                    {isInvalid && (
+                      <FieldError errors={field.state.meta.errors} />
+                    )}
+                  </Field>
+                );
+              }}
+            </form.Field>
+          </div>
+
+          <div className="grid gap-5 sm:grid-cols-2">
+            <form.Field name="specialization">
+              {(field) => {
+                const isInvalid =
+                  field.state.meta.isTouched && !field.state.meta.isValid;
+                return (
+                  <Field data-invalid={isInvalid}>
+                    <FieldLabel htmlFor={field.name}>Specialization</FieldLabel>
+                    <div className="relative">
+                      <Stethoscope className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                      <Input
+                        id={field.name}
+                        name={field.name}
+                        type="text"
+                        placeholder="Cardiology"
+                        value={field.state.value}
+                        onBlur={field.handleBlur}
+                        onChange={(e) => field.handleChange(e.target.value)}
+                        aria-invalid={isInvalid}
+                        className="pl-9"
+                      />
+                    </div>
+                    {isInvalid && (
+                      <FieldError errors={field.state.meta.errors} />
+                    )}
+                  </Field>
+                );
+              }}
+            </form.Field>
+
+            <form.Field name="licenseNumber">
+              {(field) => {
+                const isInvalid =
+                  field.state.meta.isTouched && !field.state.meta.isValid;
+                return (
+                  <Field data-invalid={isInvalid}>
+                    <FieldLabel htmlFor={field.name}>
+                      BMDC registration number
+                    </FieldLabel>
+                    <div className="relative">
+                      <BadgeCheck className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                      <Input
+                        id={field.name}
+                        name={field.name}
+                        type="text"
+                        placeholder="A-12345"
+                        value={field.state.value}
+                        onBlur={field.handleBlur}
+                        onChange={(e) => field.handleChange(e.target.value)}
+                        aria-invalid={isInvalid}
+                        className="pl-9"
+                      />
+                    </div>
+                    {isInvalid && (
+                      <FieldError errors={field.state.meta.errors} />
+                    )}
+                  </Field>
+                );
+              }}
+            </form.Field>
+
+            <form.Field name="qualifications">
+              {(field) => {
+                const isInvalid =
+                  field.state.meta.isTouched && !field.state.meta.isValid;
+                return (
+                  <Field data-invalid={isInvalid}>
+                    <FieldLabel htmlFor={field.name}>Qualifications</FieldLabel>
+                    <div className="relative">
+                      <GraduationCap className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                      <Input
+                        id={field.name}
+                        name={field.name}
+                        type="text"
+                        placeholder="MBBS, FCPS (Medicine)"
+                        value={field.state.value}
+                        onBlur={field.handleBlur}
+                        onChange={(e) => field.handleChange(e.target.value)}
+                        aria-invalid={isInvalid}
+                        className="pl-9"
+                      />
+                    </div>
+                    {isInvalid && (
+                      <FieldError errors={field.state.meta.errors} />
+                    )}
+                  </Field>
+                );
+              }}
+            </form.Field>
+
+            <form.Field name="experienceYears">
+              {(field) => {
+                const isInvalid =
+                  field.state.meta.isTouched && !field.state.meta.isValid;
+                return (
+                  <Field data-invalid={isInvalid}>
+                    <FieldLabel htmlFor={field.name}>
+                      Years of experience
+                    </FieldLabel>
+                    <div className="relative">
+                      <BriefcaseMedical className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                      <Input
+                        id={field.name}
+                        name={field.name}
+                        type="number"
+                        min={0}
+                        max={70}
+                        inputMode="numeric"
+                        placeholder="10"
+                        value={field.state.value}
+                        onBlur={field.handleBlur}
+                        onChange={(e) => field.handleChange(e.target.value)}
+                        aria-invalid={isInvalid}
+                        className="pl-9"
+                      />
+                    </div>
+                    {isInvalid && (
+                      <FieldError errors={field.state.meta.errors} />
+                    )}
+                  </Field>
+                );
+              }}
+            </form.Field>
+          </div>
+
+          <div className="grid gap-5 sm:grid-cols-2">
+            <form.Field name="consultationFee">
+              {(field) => {
+                const isInvalid =
+                  field.state.meta.isTouched && !field.state.meta.isValid;
+                return (
+                  <Field data-invalid={isInvalid}>
+                    <FieldLabel htmlFor={field.name}>
+                      Consultation fee (BDT){" "}
+                      <span className="font-normal text-muted-foreground">
+                        (optional)
+                      </span>
+                    </FieldLabel>
+                    <div className="relative">
+                      <Banknote className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                      <Input
+                        id={field.name}
+                        name={field.name}
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        inputMode="decimal"
+                        placeholder="1000"
+                        value={field.state.value}
+                        onBlur={field.handleBlur}
+                        onChange={(e) => field.handleChange(e.target.value)}
+                        aria-invalid={isInvalid}
+                        className="pl-9"
+                      />
+                    </div>
+                    {isInvalid && (
+                      <FieldError errors={field.state.meta.errors} />
+                    )}
+                  </Field>
+                );
+              }}
+            </form.Field>
+          </div>
+
+          <form.Field name="bio">
+            {(field) => {
+              const isInvalid =
+                field.state.meta.isTouched && !field.state.meta.isValid;
+              return (
+                <Field data-invalid={isInvalid}>
+                  <FieldLabel htmlFor={field.name}>
+                    Professional bio{" "}
+                    <span className="font-normal text-muted-foreground">
+                      (optional)
+                    </span>
+                  </FieldLabel>
+                  <Textarea
+                    id={field.name}
+                    name={field.name}
+                    rows={4}
+                    placeholder="Share your background, areas of interest and patient care philosophy..."
+                    value={field.state.value}
+                    onBlur={field.handleBlur}
+                    onChange={(e) => field.handleChange(e.target.value)}
+                    aria-invalid={isInvalid}
+                  />
+                  <div className="flex items-center justify-between gap-2">
+                    <FieldDescription>
+                      Shown on your public profile after approval.
+                    </FieldDescription>
+                    <span className="text-xs text-muted-foreground">
+                      {field.state.value.length}/1000
+                    </span>
+                  </div>
+                  {isInvalid && <FieldError errors={field.state.meta.errors} />}
+                </Field>
+              );
+            }}
+          </form.Field>
+
+          <form.Field name="resume">
+            {(field) => {
+              const isInvalid =
+                field.state.meta.isTouched && !field.state.meta.isValid;
+              const file = field.state.value;
+              return (
+                <Field data-invalid={isInvalid}>
+                  <FieldLabel htmlFor="resume-field">Resume</FieldLabel>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Button
+                      render={<label htmlFor="resume-field" />}
+                      nativeButton={false}
+                      variant="outline"
+                    >
+                      <FileUp size="4" />
+                      Upload resume
+                    </Button>
+                    <input
+                      id="resume-field"
+                      type="file"
+                      className="sr-only"
+                      name={field.name}
+                     accept=".pdf,.doc,.docx,image/"
+                        onChange={(e) => {
+                        const selected = e.target.files?.[0] ?? null;
+                        field.handleChange(selected);
+                      }}
+                    />
+                    {file ? (
+                      <span className="inline-flex max-w-full items-center gap-2 rounded-lg bg-muted px-2.5 py-1 text-sm">
+                        <FileText className="size-4 shrink-0 text-primary" />
+                        <span className="truncate">{file.name}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {formatFileSize(file.size)}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label="Remove resume"
+                          onClick={() => {
+                            field.handleChange(null);
+                            field.handleBlur();
+                          }}
+                          className="text-muted-foreground transition-colors hover:text-destructive focus:outline-none"
+                        >
+                          <X className="size-4" />
+                        </button>
+                      </span>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">
+                        PDF, DOC, DOCX or image up to {MAX_FILE_SIZE} MB
+                      </span>
+                    )}
+                  </div>
+                  {isInvalid && <FieldError errors={field.state.meta.errors} />}
+                </Field>
+              );
+            }}
+          </form.Field>
+
+          <form.Field name="additionalFiles">
+            {(field) => {
+              const isInvalid =
+                field.state.meta.isTouched && !field.state.meta.isValid;
+              const files = field.state.value;
+              return (
+                <Field data-invalid={isInvalid}>
+                  <FieldLabel htmlFor="additional-file-field">
+                    Additional Files
+                    <span className="font-normal text-muted-foreground">
+                      (optional)
+                    </span>
+                  </FieldLabel>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Button
+                      render={<label htmlFor="additional-file-field" />}
+                      nativeButton={false}
+                      variant="outline"
+                    >
+                      <Plus size="4" />
+                      Add Files
+                    </Button>
+                    <input
+                      id="additional-file-field"
+                      type="file"
+                      multiple
+                      className="sr-only"
+                      accept=".pdf,.doc,.docx,image/*"
+                      name={field.name}
+                      onChange={(e) => {
+                        const incoming = Array.from(e.target.files ?? []);
+
+                        if (incoming.length === 0) {
+                          return;
+                        }
+
+                        field.handleChange([...files, ...incoming]);
+                        e.target.value = "";
+                      }}
+                    />
+                    {files.length > 0 && (
+                      <span className="text-xs text-muted-foreground">
+                        {files.length} of {MAX_ADDITIONAL_FILES} added
+                      </span>
+                    )}
+                  </div>
+                  {files.length > 0 && (
+                    <ul className="flex flex-col gap-2">
+                      {files.map((file, index) => (
+                        <li
+                          key={`${file.name}-${index}`}
+                          className="flex items-center justify-between gap-2 rounded-lg bg-muted px-3 py-2 text-sm"
+                        >
+                          <span className="flex min-w-0 items-center gap-2">
+                            <FileText className="size-4 shrink-0 text-primary" />
+                            <span className="truncate">{file.name}</span>
+                            <span className="text-xs text-muted-foreground">
+                              {formatFileSize(file.size)}
+                            </span>
+                          </span>
+                          <button
+                            type="button"
+                            aria-label={`Remove ${file.name}`}
+                            onClick={() => {
+                              field.handleChange(
+                                files.filter((_, i) => i !== index),
+                              );
+                              field.handleBlur();
+                            }}
+                            className="text-muted-foreground transition-colors hover:text-destructive focus:outline-none"
+                          >
+                            <X className="size-4" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {isInvalid && <FieldError errors={field.state.meta.errors} />}
+                </Field>
+              );
+            }}
+          </form.Field>
+        </FieldGroup>
+        <div className="flex justify-end w-full mt-5">
+          <Button  type="submit">
+             Submit
+          </Button>
         </div>
-    )
+      </form>
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        Already an approved doctor?{" "}
+        <Link
+          href="/login"
+          className="font-medium underline underline-offset-4 hover:text-primary"
+        >
+          Sign in to the Doctor Portal
+        </Link>
+        . Patient applications should use the{" "}
+        <Link
+          href="/register"
+          className="font-medium underline underline-offset-4 hover:text-primary"
+        >
+          patient registration
+        </Link>{" "}
+        form instead.
+      </p>
+    </div>
+  );
 }
