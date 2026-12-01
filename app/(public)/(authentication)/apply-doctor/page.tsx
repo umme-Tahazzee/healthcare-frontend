@@ -11,7 +11,6 @@ export default function ApplyPage() {
       {/* Left Side - Application Form */}
       <div className="col-span-2 flex flex-col gap-6 p-6 md:p-10">
 
-        
 
         {/* Form */}
         <div className="flex flex-1 items-center justify-center">

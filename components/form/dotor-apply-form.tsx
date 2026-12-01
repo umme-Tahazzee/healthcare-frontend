@@ -30,6 +30,9 @@ import { doctorApplicationSchema, MAX_ADDITIONAL_FILES, MAX_FILE_SIZE } from "@/
 import { DoctorApplicationData } from "@/types";
 import { formatFileSize } from "@/utils/Primitives";
 import { useApplyAsDoctor } from "@/hooks";
+import { toast } from "../ui/toast";
+import { ApplyResponse } from "@/utils/getErrorMessage";
+import { getErrorMessage } from "@/lib/error";
 
 
 export default function DoctorApplyForm() {
@@ -77,20 +80,47 @@ export default function DoctorApplyForm() {
         },
       };
      
-      apply({
-          data: doctorData,
-          resume : value.resume as File,
-          additionalFiles: value.additionalFiles
-      },
-      {
-         onSuccess: (res) =>{
-          console.log(res);
-          
-         }
+      apply(
+  {
+    data: doctorData,
+    resume: value.resume as File,
+    additionalFiles: value.additionalFiles,
+  },
+  {
+    onSuccess: (response) => {
+      const res = response as ApplyResponse;
+      if (!res.success) {
+        toast.add({
+          title: "Application failed",
+          description: res.message ?? "Something went wrong. Please try again.",
+          type: "error",
+        });
+        return;
       }
-    
-    
-    )},
+
+      toast.add({
+        title: "Application submitted",
+        description: "Please verify your account.",
+        type: "success",
+      });
+
+      const params = new URLSearchParams({ email: doctorData.user.email });
+
+      form.reset();
+     router.push(`/apply-doctor/account-verify?${params.toString()}`);
+    },
+
+    onError: (error) => {
+      toast.add({
+        title: "Application failed",
+        description: getErrorMessage(error),
+        type: "error",
+      });
+    },
+  },
+);
+  
+  },
   });
 
   return (
@@ -459,7 +489,7 @@ export default function DoctorApplyForm() {
                       type="file"
                       className="sr-only"
                       name={field.name}
-                     accept=".pdf,.doc,.docx,image/"
+                     accept=".pdf,.doc,.docx,image/*"
                         onChange={(e) => {
                         const selected = e.target.files?.[0] ?? null;
                         field.handleChange(selected);

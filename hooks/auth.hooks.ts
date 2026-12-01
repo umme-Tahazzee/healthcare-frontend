@@ -15,10 +15,7 @@ export function useGetMe() {
     return useQuery({
         queryKey: authKeys.me(),
         queryFn: getMe,
-        select: (res) => res.data,
-        retry: false,
-        staleTime: 5 * 60 * 1000,
-        refetchOnWindowFocus: false,
+        
     })
 }
 

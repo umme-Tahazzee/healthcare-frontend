@@ -1,184 +1,175 @@
-"use client"
+"use client";
 
-import { useEffect, useState } from "react"
-import Link from "next/link"
-import { useRouter } from "next/navigation"
-import { useForm } from "@tanstack/react-form"
-import { ArrowLeft, MailCheck } from "lucide-react"
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "../ui/card";
+import { Button } from "../ui/button";
+import { InputOTP, InputOTPGroup, InputOTPSlot } from "../ui/input-otp";
+import { Field, FieldDescription, FieldError, FieldLabel } from "../ui/field";
+import { useEffect, useState } from "react";
+import { REGEXP_ONLY_DIGITS } from "input-otp";
 
-import { cn } from "@/lib/utils"
-import { Button } from "@/components/ui/button"
-import {InputOTP, InputOTPGroup, InputOTPSeparator,InputOTPSlot} from "@/components/ui/input-otp"
-import { Spinner } from "@/components/ui/spinner"
-import { toast } from "@/components/ui/toast"
+import { toast } from "../ui/toast";
+import { useVerifyDoctorAccount, useVerifyEmail } from "@/hooks";
 
-import { getErrorMessage } from "@/lib/error"
-import { VerifyemailSchema } from "@/validation"
-import { useVerifyEmail } from "@/hooks"
+const RESEND_COOLDOWN = 120;
 
-const RESEND_SECONDS = 30
+export default function VerifyAccountForm({
+  mode = "patient",
+}: {
+  mode: "doctor" | "patient";
+}) {
 
-type Props = {
-    email?: string
-    className?: string
-}
+    
+  const searchParams = useSearchParams();
+  const router = useRouter();
 
-export function VerfiyEmail({ email = "", className }: Props) {
-    const router = useRouter()
-    const [seconds, setSeconds] = useState(RESEND_SECONDS)
-    const { mutate: verify, isPending } = useVerifyEmail()
+  const [otp, setOtp] = useState("");
+  const [isInvalid, setIsInvalid] = useState(false);
+  const [resendTimer, setResendTimer] = useState(RESEND_COOLDOWN);
 
-    useEffect(() => {
-        if (seconds <= 0) return
-        const t = setTimeout(() => setSeconds((s) => s - 1), 1000)
-        return () => clearTimeout(t)
-    }, [seconds])
+  const { mutate: verifyPatient } = useVerifyEmail();
+  const { mutate: verifyDoctor } = useVerifyDoctorAccount();
 
-    const form = useForm({
-        defaultValues: { email, otp: "" },
-        validators: { onSubmit: VerifyemailSchema },
-        onSubmit: ({ value }) => {
-            verify(
-                { email: value.email, otp: value.otp },
-                {
-                    onSuccess: () => {
-                        toast.add(
-                        { 
-                        type: "success", 
-                        title: "Email verified" 
-                        })
-                        router.push("/login")
-                    },
-                    onError: (error) => {
-                        form.setFieldValue("otp", "")
-                        toast.add({
-                            type: "error",
-                            title: "Verification failed",
-                            description: getErrorMessage(error),
-                        })
-                    },
-                },
-            )
-        },
-    })
+  const verify = mode === "doctor" ? verifyDoctor : verifyPatient;
 
-    const handleResend = () => {
-        setSeconds(RESEND_SECONDS)
+  const email = searchParams.get("email") || "";
+
+  useEffect(() => {
+    if (!email) {
+      router.push("/");
+    }
+  }, [email]);
+
+  useEffect(() => {
+    if (resendTimer <= 0) {
+      return;
     }
 
-    return (
-        <div
-            className={cn(
-                "flex w-full max-w-md flex-col items-center gap-6 text-center",
-                className,
-            )}
+    const timer = setInterval(() => {
+      setResendTimer((prev) => prev - 1);
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, []);
+
+  const handleOTP = () => {
+    if (otp.length !== 6) {
+      setIsInvalid(true);
+      return;
+    }
+
+    const verifyData = {
+      email,
+      otp,
+    };
+
+    verify(verifyData, {
+      onSuccess: (res) => {
+        if (!res.success) {
+          toast.add({
+            title: "Server Failure",
+            description: "Something went wrong. Please try again",
+            type: "error",
+          });
+        }
+
+        if (mode === "doctor") {
+          toast.add({
+            title: "Verification Successful",
+            description:
+              "An admin will approve your account. This may take time. Please check your email in few days",
+            type: "success",
+          });
+          router.push("/");
+
+          return;
+        }
+
+        toast.add({
+          title: "Verification Successful",
+          description: "Welcome onboard",
+          type: "success",
+        });
+        router.push("/");
+      },
+      onError: (err) => {
+        toast.add({
+          title: "Verification failure",
+          description: err.message || "Something went wrong. Please try again",
+          type: "error",
+        });
+      },
+    });
+  };
+
+  if (!email) {
+    return null;
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Verify Account</CardTitle>
+        <CardDescription>
+          Please provide the OTP we send you in your email
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form
+          id="otp-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            handleOTP();
+          }}
         >
-            <div className="relative">
-                <div className="absolute inset-0 rounded-full bg-primary/20 blur-xl" />
-                <div className="relative flex size-16 items-center justify-center rounded-full bg-primary/10 ring-8 ring-primary/5">
-                    <MailCheck className="size-8 text-primary" />
-                </div>
-            </div>
-
-            <div className="flex flex-col gap-2">
-                <h1 className="text-2xl font-bold">Check your email</h1>
-                <p className="text-sm text-balance text-muted-foreground">
-                    We sent a 6-digit verification code to
-                    <br />
-                    <span className="font-medium text-foreground">
-                        {email || "your email address"}
-                    </span>
-                </p>
-            </div>
-
-            <form
-                noValidate
-                className="flex w-full flex-col items-center gap-5"
-                onSubmit={(e) => {
-                    e.preventDefault()
-                    e.stopPropagation()
-                    void form.handleSubmit()
-                }}
+          <Field data-invalid={isInvalid}>
+            <FieldLabel htmlFor="otp">OTP</FieldLabel>
+            <InputOTP
+              maxLength={6}
+              onChange={(value) => {
+                setOtp(value);
+                if (isInvalid) {
+                  setIsInvalid(false);
+                }
+              }}
+              value={otp}
+              autoComplete="off"
+              name="otp"
+              id="otp"
+              pattern={REGEXP_ONLY_DIGITS}
             >
-                <form.Field name="otp">
-                    {(field) => (
-                        <div className="flex flex-col items-center gap-2">
-                            <InputOTP
-                                maxLength={6}
-                                value={field.state.value}
-                                onChange={(v) => field.handleChange(v)}
-                                onBlur={field.handleBlur}
-                                autoFocus
-                            >
-                                <InputOTPGroup>
-                                    <InputOTPSlot index={0} className="size-11" />
-                                    <InputOTPSlot index={1} className="size-11" />
-                                    <InputOTPSlot index={2} className="size-11" />
-                                </InputOTPGroup>
-                                <InputOTPSeparator />
-                                <InputOTPGroup>
-                                    <InputOTPSlot index={3} className="size-11" />
-                                    <InputOTPSlot index={4} className="size-11" />
-                                    <InputOTPSlot index={5} className="size-11" />
-                                </InputOTPGroup>
-                            </InputOTP>
-
-                            {field.state.meta.errors.length > 0 && (
-                                <p role="alert" className="text-sm text-destructive">
-                                    {String(
-                                        (field.state.meta.errors[0] as { message?: string })
-                                            ?.message ?? field.state.meta.errors[0],
-                                    )}
-                                </p>
-                            )}
-                        </div>
-                    )}
-                </form.Field>
-
-                <Button
-                    type="submit"
-                    disabled={isPending}
-                    className="h-12 w-full rounded-xl text-base font-semibold transition-all hover:-translate-y-0.5 active:translate-y-0"
-                >
-                    {isPending ? (
-                        <>
-                            <Spinner className="mr-2 size-4" />
-                            Verifying...
-                        </>
-                    ) : (
-                        "Verify email"
-                    )}
-                </Button>
-            </form>
-
-            <p className="text-sm text-muted-foreground">
-                Didn&apos;t receive the code?{" "}
-                {seconds > 0 ? (
-                    <span className="font-medium text-foreground">
-                        Resend in {seconds}s
-                    </span>
-                ) : (
-                    <button
-                        type="button"
-                        onClick={handleResend}
-                        className="font-medium text-primary underline-offset-4 hover:underline"
-                    >
-                        Resend code
-                    </button>
-                )}
-            </p>
-
-            <Link
-                href="/login"
-                className="inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
-            >
-                <ArrowLeft className="size-4" />
-                Back to login
-            </Link>
-
-            <p className="px-6 text-xs text-muted-foreground">
-                Check your spam folder if you can&apos;t find the email.
-            </p>
-        </div>
-    )
+              <InputOTPGroup>
+                <InputOTPSlot index={0} />
+                <InputOTPSlot index={1} />
+                <InputOTPSlot index={2} />
+                <InputOTPSlot index={3} />
+                <InputOTPSlot index={4} />
+                <InputOTPSlot index={5} />
+              </InputOTPGroup>
+            </InputOTP>
+            {isInvalid && (
+              <FieldError
+                errors={[{ message: "Invalid Code. Please try again" }]}
+              />
+            )}
+            <FieldDescription>Resend in {resendTimer}</FieldDescription>
+          </Field>
+        </form>
+      </CardContent>
+      <CardFooter>
+        <Button disabled={resendTimer > 0}>Resend</Button>
+        <Button type="submit" form="otp-form">
+          Submit
+        </Button>
+      </CardFooter>
+    </Card>
+  );
 }

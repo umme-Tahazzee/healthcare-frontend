@@ -1,4 +1,5 @@
 import apiClient from "@/lib/apiClient";
+import { VerifyemailPayload } from "@/types";
 import { DoctorApplicationPayload } from "@/types/doctor.type";
 
 export default function applyDoctor(payload:DoctorApplicationPayload ) {
@@ -12,5 +13,12 @@ export default function applyDoctor(payload:DoctorApplicationPayload ) {
 
     return apiClient('/doctor/apply-as-doctor',{
           method: "POST", body : formData
+    })
+}
+
+
+export function verifyDoctorAccount(payload:VerifyemailPayload ){
+    return apiClient("/doctor/apply-as-doctor/verify-email",{
+         method : "POST", body: payload
     })
 }

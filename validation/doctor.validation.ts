@@ -69,11 +69,11 @@ export const doctorApplicationSchema = z.object({
     .string()
     .trim()
     .max(MAX_BIO_LENGTH, `Bio cannot exceed ${MAX_BIO_LENGTH} characters`),
-  resume: getCustomFileSchema<File | null>(
-    `Resume must be a PDF, DOC, DOCX or an image file under ${MAX_FILE_SIZE}MB`,
-  ).refine((value) => value instanceof File, {
-    message: "A resume of cv is required",
-  }),
+  resume: z
+    .custom<File | null>((v) => v === null || v instanceof File, "Invalid file")
+    .refine((v): v is File => v instanceof File, "A resume or CV is required")
+    .refine((f) => isAcceptedFileSize(f.size), `File must be under ${MAX_FILE_SIZE}MB`)
+    .refine((f) => isAcceptedFileType(f.type), "Must be PDF, DOC, DOCX or image"),
   additionalFiles: z
     .array(z.custom<File>((value) => value instanceof File))
     .max(

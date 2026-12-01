@@ -111,7 +111,7 @@ export function SignupForm({ className, ...props }: ComponentProps<"div">) {
                 await registerUser(payload)
 
                 toast.add({ type: "success", title: "Account created" })
-                router.push(`/account-verfiy?email=${encodeURIComponent(payload.email)}`)
+                router.push(`/register/account-verfiy?email=${encodeURIComponent(payload.email)}`)
             } catch (error) {
                 toast.add({
                     type: "error",

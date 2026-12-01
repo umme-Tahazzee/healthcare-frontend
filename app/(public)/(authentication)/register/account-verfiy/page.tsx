@@ -3,9 +3,10 @@ import Image from "next/image"
 import Link from "next/link"
 import { ShieldCheck } from "lucide-react"
 
-import { VerfiyEmail } from "@/components/form/verify-email"
+
 import img from "@/app/assests/img/authentication/doctor.jpg"
 import { Card, CardContent } from "@/components/ui/card"
+import VerifyAccountForm from "@/components/form/verify-email"
 
 type Props = {
   searchParams: Promise<{ email?: string }>
@@ -21,7 +22,7 @@ export default async function VerifyEmailPage({ searchParams }: Props) {
           <CardContent className="grid p-0 md:grid-cols-2">
             <section className="flex flex-col justify-center p-6 md:p-10">
               <Suspense fallback={null}>
-                <VerfiyEmail email={email} />
+                  <VerifyAccountForm mode="patient" />
               </Suspense>
             </section>
 
