@@ -1,24 +1,30 @@
-
 'use client'
 import { useGetMe } from '@/hooks'
-import { useRouter } from 'next/navigation'
-import React, { ReactNode, useEffect } from 'react'
+import { usePathname, useRouter } from 'next/navigation'
+import { ReactNode, useEffect } from 'react'
+import AuthLoading from './auth-loading'
 
-export default function AuthGaurd({children}: {children: ReactNode}) {
-    const router = useRouter()
-    const {data, isPending, isError} = useGetMe()
-    
+interface AuthGuardProps {
+  children: ReactNode
+}
 
-    const user = data?.data
-    console.log(data);
-    
-    useEffect(()=>{
-          if(!isError || !user){
-             router.replace('/login')
-          }
-    },[])
-    
-  return (
-    <div>{children}</div>
-  )
+export default function AuthGuard({ children }: AuthGuardProps) {
+  const router = useRouter()
+  const pathname = usePathname()
+  const { data, isPending, isError } = useGetMe()
+
+  const user = data?.data
+  const unauthenticated = !isPending && (isError || !user)
+
+  useEffect(() => {
+    if (unauthenticated) {
+      router.replace(`/login?redirect=${encodeURIComponent(pathname)}`)
+    }
+  }, [unauthenticated, router, pathname])
+
+  if (isPending || unauthenticated) {
+    return <AuthLoading />
+  }
+
+  return <>{children}</>
 }

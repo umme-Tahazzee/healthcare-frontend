@@ -1,4 +1,4 @@
-export type Role = "ADMIN" | "DOCTOR" | "PATIENT" // tomar Prisma enum onujayi change koro
+export type Role = "ADMIN"| "SUPER ADMIN" | "DOCTOR" | "PATIENT" 
 
 export interface User {
     id: string

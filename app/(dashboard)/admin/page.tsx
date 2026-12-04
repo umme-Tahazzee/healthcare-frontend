@@ -1,8 +1,10 @@
-import { Children } from "react";
+import { ReactNode } from "react";
+
+
 
 
 export default function AdminDashboard() {
   return (
-    <div>Admin</div>
+    <div></div>
   )
 }

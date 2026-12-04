@@ -1,7 +1,13 @@
-import React, { ReactNode } from 'react'
+import AuthGuard from "@/components/auth/auth-gaurd";
+import RoleGuard from "@/components/auth/role-gaurd";
+import DashboardShell from "@/components/dashboard/dashboard-shell";
 
-export default function layout({children}:{children:ReactNode}) {
+export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div>admin layout : {children}</div>
+    <AuthGuard>
+      <DashboardShell>
+      <RoleGuard allowedRoles={['ADMIN','SUPER ADMIN']}>{children}</RoleGuard>
+      </DashboardShell>
+    </AuthGuard>
   )
 }
