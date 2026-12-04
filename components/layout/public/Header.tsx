@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import Logo from '@/components/ui/logo';
-import { useGetMe, useLogout } from '@/hooks';
+import Logo from "@/components/ui/logo";
+import { useGetMe, useLogout } from "@/hooks";
 import { Button } from "@/components/ui/button";
 import { LogOut } from "lucide-react";
 import { toast } from "@/components/ui/toast";
@@ -13,39 +13,43 @@ import { useQueryClient } from "@tanstack/react-query";
 const routes = [
   { name: "Home", url: "/" },
   { name: "About us", url: "/about-us" },
-
 ];
 
 export default function Header() {
   const pathname = usePathname();
+  const router = useRouter();
+  const queryClient = useQueryClient();
+
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const queryClient = useQueryClient()
 
+  const { data, isPending } = useGetMe();
+  const { mutate: logout, isPending: isLoggingOut } = useLogout();
 
-  const { data, isLoading } = useGetMe()
-
-  const { mutate: logout } = useLogout()
+  const user = data?.data;
+  const isLoggedIn = !!user;
 
   const handleLogout = () => {
     logout(undefined, {
       onSuccess: () => {
+        // useGetMe er query key er shathe match korte hobe
+        queryClient.removeQueries({ queryKey: ["user"] });
         toast.add({
           type: "success",
-          title: "Logout Successfully"
-        })
-        queryClient.removeQueries({queryKey:["user"]})
-
+          title: "Logout Successfully",
+        });
+        setOpen(false);
+        router.replace("/login");
       },
       onError: () => {
         toast.add({
           type: "error",
           title: "Logout failed",
-          description: "Something went wrong"
-        })
-      }
-    })
-  }
+          description: "Something went wrong",
+        });
+      },
+    });
+  };
 
   // route change hole mobile menu bondho
   useEffect(() => {
@@ -65,15 +69,13 @@ export default function Header() {
 
   return (
     <header
-      className={`sticky top-0 z-50 w-full border-b bg-white/85 backdrop-blur transition-shadow ${scrolled ? "border-slate-200 shadow-sm" : "border-transparent"
-        }`}
+      className={`sticky top-0 z-50 w-full border-b bg-white/85 backdrop-blur transition-shadow ${
+        scrolled ? "border-slate-200 shadow-sm" : "border-transparent"
+      }`}
     >
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
         {/* Logo */}
-        <Logo
-          className="mt-2"
-          imageClassName="h-12 w-full"
-        />
+        <Logo className="mt-2" imageClassName="h-12 w-full" />
 
         {/* Desktop nav */}
         <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
@@ -84,39 +86,37 @@ export default function Header() {
                 key={route.name}
                 href={route.url}
                 aria-current={active ? "page" : undefined}
-                className={`rounded-lg px-3.5 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-teal-700 ${active
-                  ? "bg-teal-50 text-primary"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                  }`}
+                className={`rounded-lg px-3.5 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-teal-700 ${
+                  active
+                    ? "bg-teal-50 text-primary"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                }`}
               >
                 {route.name}
               </Link>
             );
           })}
 
-          {
-            !isLoading && !data && (
-              <Button
-                variant={"outline"}
-                render={<Link href='/login' >Login</Link>}
-                nativeButton={false}
-                className="bg-primary text-white"
-              >
-                Login
-              </Button>
-            )}
-
-
-          {!isLoading && data && (
+          {isPending ? (
+            <div className="ml-2 h-9 w-24" />
+          ) : isLoggedIn ? (
             <Button
               variant="destructive"
-              onClick={handleLogout}   // useLogout mutation
+              onClick={handleLogout}
+              disabled={isLoggingOut}
+              className="ml-2"
             >
               <LogOut className="mr-2 size-4" />
-              Logout
+              {isLoggingOut ? "Logging out..." : "Logout"}
             </Button>
+          ) : (
+            <Button
+              variant="outline"
+              render={<Link href="/login">Login</Link>}
+              nativeButton={false}
+              className="ml-2"
+            />
           )}
-
         </nav>
 
         {/* Mobile toggle */}
@@ -150,8 +150,9 @@ export default function Header() {
       {/* Mobile menu */}
       <div
         id="mobile-menu"
-        className={`grid transition-[grid-template-rows] duration-200 md:hidden ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
-          }`}
+        className={`grid transition-[grid-template-rows] duration-200 md:hidden ${
+          open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
+        }`}
       >
         <nav
           aria-label="Mobile"
@@ -166,22 +167,38 @@ export default function Header() {
                   href={route.url}
                   tabIndex={open ? 0 : -1}
                   aria-current={active ? "page" : undefined}
-                  className={`rounded-lg px-3 py-3 text-base font-medium ${active
-                    ? "bg-teal-50 text-teal-800"
-                    : "text-slate-700 hover:bg-slate-100"
-                    }`}
+                  className={`rounded-lg px-3 py-3 text-base font-medium ${
+                    active
+                      ? "bg-teal-50 text-teal-800"
+                      : "text-slate-700 hover:bg-slate-100"
+                  }`}
                 >
                   {route.name}
                 </Link>
               );
             })}
-            <Link
-              href="/login"
-              tabIndex={open ? 0 : -1}
-              className="mt-2 rounded-lg bg-teal-700 px-4 py-3 text-center text-base font-semibold text-white hover:bg-teal-800"
-            >
-              Login
-            </Link>
+
+            {!isPending &&
+              (isLoggedIn ? (
+                <Button
+                  variant="destructive"
+                  tabIndex={open ? 0 : -1}
+                  onClick={handleLogout}
+                  disabled={isLoggingOut}
+                  className="mt-2 h-11 w-full"
+                >
+                  <LogOut className="mr-2 size-4" />
+                  {isLoggingOut ? "Logging out..." : "Logout"}
+                </Button>
+              ) : (
+                <Link
+                  href="/login"
+                  tabIndex={open ? 0 : -1}
+                  className="mt-2 rounded-lg bg-teal-700 px-4 py-3 text-center text-base font-semibold text-white hover:bg-teal-800"
+                >
+                  Login
+                </Link>
+              ))}
           </div>
         </nav>
       </div>

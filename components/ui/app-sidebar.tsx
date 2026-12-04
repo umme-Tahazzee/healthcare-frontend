@@ -1,7 +1,7 @@
 import * as React from "react"
 
-import { SearchForm } from "@/components/search-form"
-import { VersionSwitcher } from "@/components/version-switcher"
+import { SearchForm } from "@/components/ui/search-form"
+import { VersionSwitcher } from "@/components/ui/version-switcher"
 import {
   Sidebar,
   SidebarContent,
@@ -14,6 +14,7 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from "@/components/ui/sidebar"
+import Logo from "./logo"
 
 // This is sample data.
 const data = {
@@ -150,10 +151,12 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   return (
     <Sidebar {...props}>
       <SidebarHeader>
-        <VersionSwitcher
-          versions={data.versions}
-          defaultVersion={data.versions[0]}
-        />
+      <div className="mb-6">
+         <Logo
+                  className="mt-2 mb-2"
+                  imageClassName="h-12 w-auto"
+                />
+      </div>
         <SearchForm />
       </SidebarHeader>
       <SidebarContent>

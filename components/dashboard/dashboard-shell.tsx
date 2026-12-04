@@ -1,4 +1,4 @@
-import { AppSidebar } from "@/components/app-sidebar"
+import { AppSidebar } from "@/components/ui/app-sidebar"
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/sidebar"
 import { ReactNode } from "react"
 
-export default function DashboardShell({children}: {children:ReactNode}) {
+export default function DashboardShell({children}:{children:ReactNode}) {
   return (
     <SidebarProvider>
       <AppSidebar />
@@ -26,7 +26,17 @@ export default function DashboardShell({children}: {children:ReactNode}) {
             orientation="vertical"
             className="mr-2 data-[orientation=vertical]:h-4"
           />
-         
+          <Breadcrumb>
+            <BreadcrumbList>
+              <BreadcrumbItem className="hidden md:block">
+                <BreadcrumbLink href="#">Admin Dashboard</BreadcrumbLink>
+              </BreadcrumbItem>
+              <BreadcrumbSeparator className="hidden md:block" />
+              <BreadcrumbItem>
+                <BreadcrumbPage>Data Fetching</BreadcrumbPage>
+              </BreadcrumbItem>
+            </BreadcrumbList>
+          </Breadcrumb>
         </header>
         <div className="flex flex-1 flex-col gap-4 p-4">
           <div className="grid auto-rows-min gap-4 md:grid-cols-3">

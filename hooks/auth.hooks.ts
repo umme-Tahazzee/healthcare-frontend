@@ -15,7 +15,10 @@ export function useGetMe() {
     return useQuery({
         queryKey: authKeys.me(),
         queryFn: getMe,
-        
+        retry: false,              // 401 e retry korbe na (eta-i delay er main karon)
+        staleTime: 5 * 60 * 1000,  // 5 min er moddhe bar bar refetch korbe na
+        refetchOnWindowFocus: false,
+
     })
 }
 
@@ -61,7 +64,7 @@ export function useLogout() {
         mutationFn: userLogout,
         onSettled: () => {
             queryClient.setQueryData(authKeys.me(), null)
-            queryClient.clear()
+            // queryClient.clear()
         },
     })
 }
